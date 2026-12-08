@@ -244,6 +244,64 @@ tree(b" information")
 ```
 </details>
 
+### A tokenizer is more than a lookup table
+
+My first mental model was: build a vocabulary, and the tokenizer is just a table that maps each token to its ID. That's half right.
+
+**Building it, step by step:**
+
+1. Split the corpus into **chunks** with `SPLIT_PATTERN`. These aren't tokens yet. A chunk is a word with its leading space, a group of digits, or a run of punctuation.
+2. Turn each chunk into its bytes (IDs 0–255).
+3. Repeatedly merge the most frequent adjacent pair into a new token (IDs 256, 257, …) until the vocabulary is full. Merges never cross from one chunk into the next.
+
+**Why a lookup table isn't enough:** a table answers "what's the ID of this token?" But when you encode new text, you don't have tokens yet, only a string. The hard part is deciding **where to cut it**, and a table of token → ID can't decide that.
+
+So the saved tokenizer (`tokenizer.pkl`) has three parts:
+
+| Part | Used for |
+|---|---|
+| The split pattern | Cutting new text into chunks the same way as in training |
+| The **ordered** list of merges (`mergeable_ranks`: token bytes → rank, where rank = ID) | Deciding how to cut each chunk into tokens |
+| The special tokens | `<\|bos\|>` and the chat markers |
+
+- **Encoding** replays training on the new text: split into chunks, turn each chunk into bytes, then keep applying the earliest-learned merge that fits until none do. The tokens left at the end give the IDs.
+- **Decoding** really is a lookup. Each ID maps to its bytes; concatenate them and decode as UTF-8.
+
+**Proof that the order matters.** If the tokenizer were only a vocabulary, the obvious way to encode would be to grab the longest known token at each position. On my tokenizer, that gives a different answer from BPE:
+
+```text
+' moments'
+  BPE (replay merges in order):  ␣m · om · ents
+  longest-match lookup:          ␣mo · ments
+```
+
+Both splits use valid tokens from the same vocabulary, but only the first is what the tokenizer actually outputs. Reproducing it takes the merges *and their order*, not just the list of tokens. For the same reason, a model's token IDs only make sense with the exact tokenizer it was trained with.
+
+<details>
+<summary>Code for the comparison</summary>
+
+```python
+from nanochat.tokenizer import get_tokenizer
+enc = get_tokenizer().enc
+ranks = enc._mergeable_ranks
+
+def longest_match(b):
+    """Naive 'vocabulary lookup' encoder: take the longest known token at each position."""
+    out, i = [], 0
+    while i < len(b):
+        for j in range(len(b), i, -1):
+            if b[i:j] in ranks:
+                out.append(b[i:j]); i = j; break
+    return out
+
+word = " moments"
+print("BPE:          ", [enc.decode_single_token_bytes(t) for t in enc.encode_ordinary(word)])
+print("longest match:", longest_match(word.encode()))
+```
+</details>
+
+**One-line summary:** a tokenizer is a split pattern plus an ordered list of merges. Encoding replays the merges on new text, and decoding is a lookup from IDs to bytes.
+
 ### Vocabulary size is the dial
 
 More merges mean more whole-word tokens, so the same text takes fewer tokens. The cost is bigger embedding and output tables in the model. From [Training data → §2.5](01-training-data.md#25-byte-pair-encoding):
