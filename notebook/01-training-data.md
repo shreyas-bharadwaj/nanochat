@@ -166,6 +166,8 @@ Karpathy notes this naming history directly in the code ([`tokenizer.py:74-77`][
 
 The one big difference from the book's description: nanochat's BPE starts from **bytes**, not characters. Any string is valid UTF-8 bytes, so nothing can ever be unknown.
 
+For a full walkthrough of how BPE training, encoding and decoding work, with a worked toy example and the real merge trees from my tokenizer, see [Tokenizer → How BPE works](02-tokenizer.md#how-bpe-works).
+
 **The book's examples, run on my 2,048-token tokenizer:**
 
 ```text
