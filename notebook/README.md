@@ -13,7 +13,7 @@ The rest of this repo is an unmodified fork of nanochat. Everything I wrote live
 | # | Stage | What I learned |
 |---|---|---|
 | 0 | [Setup](00-setup.md) | Where runtime files go; my clone vs. the tutorial's commit |
-| 1 | [Training data](01-training-data.md) | ClimbMix-400B is plain web text, one `text` column per parquet shard |
+| 1 | [Training data](01-training-data.md) | ClimbMix-400B is plain web text; how it becomes (input, target) tensors, mapped section by section to *Build a Large Language Model (From Scratch)* ch. 2 |
 | 2 | [Tokenizer](02-tokenizer.md) | How BPE works; why a 2,048 vocab for the smoke test |
 | 3 | [Base training (smoke)](03-base-train.md) | What every flag does; two steps at 1/40 of the learning rate barely move the weights |
 | 4 | [Base eval (smoke)](04-base-eval.md) | A BPB of 3.73 is exactly what uniform random guessing scores |

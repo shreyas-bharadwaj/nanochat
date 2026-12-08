@@ -7,6 +7,8 @@ python -m scripts.tok_eval
 
 ## What BPE training does
 
+> For how the tokenizer fits into the whole text → tensors pipeline, with links into `tok_train.py` and `tokenizer.py` and *Build a Large Language Model (From Scratch)* ch. 2 alongside, see [Training data → How this text becomes training examples](01-training-data.md#how-this-text-becomes-training-examples).
+
 Byte-pair encoding starts with the 256 possible byte values as the vocabulary. It then repeatedly finds the most common adjacent pair of tokens in the training text and merges that pair into a new token, until the vocabulary reaches the target size. Common chunks like `the`, ` and` and `ing` end up as single tokens.
 
 Outputs, in `$NANOCHAT_BASE_DIR/tokenizer/`:
