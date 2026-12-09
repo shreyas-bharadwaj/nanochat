@@ -323,6 +323,8 @@ The tokenizer also defines the chat special tokens (`<|bos|>`, `<|user_start|>`,
 
 ### Further reading
 
+- [Side quest: tokenizers beyond text](tokenizers-beyond-text.md): what the tokenizer's job looks like for tabular data and driving models, plus a step-by-step BPE trace of `balloons`.
+
 - Karpathy, ["Let's build the GPT Tokenizer"](https://www.youtube.com/watch?v=zduSFxRajkE) (video) and [minbpe](https://github.com/karpathy/minbpe), a from-scratch BPE in about 200 lines.
 - Sennrich, Haddow & Birch (2016), ["Neural Machine Translation of Rare Words with Subword Units"](https://arxiv.org/abs/1508.07909), the paper that brought BPE to NLP.
 - Raschka, *Build a Large Language Model (From Scratch)*, §2.5 (uses tiktoken's GPT-2 BPE directly).

@@ -17,6 +17,7 @@ The rest of this repo is an unmodified fork of nanochat. Everything I wrote live
 | 2 | [Tokenizer](02-tokenizer.md) | How BPE works, with a worked toy example and the real merges my tokenizer learned; why a tokenizer is a split pattern + *ordered* merges, not just a lookup table; why a 2,048 vocab for the smoke test |
 | 3 | [Base training (smoke)](03-base-train.md) | What every flag does; two steps at 1/40 of the learning rate barely move the weights |
 | 4 | [Base eval (smoke)](04-base-eval.md) | A BPB of 3.73 is exactly what uniform random guessing scores |
+| – | [Side quest: tokenizers beyond text](tokenizers-beyond-text.md) | What plays the tokenizer's role in tabular and driving foundation models; a step-by-step BPE trace of `balloons` |
 | – | [Known issues](known-issues.md) | The SFT NaN bug is still present in this version of the code |
 
 ## Progress
