@@ -59,6 +59,58 @@ print(t.column("text")[0].as_py()[:500])
 
 ---
 
+# Why this dataset: optimizing pretraining data
+
+My starting assumption was that "everyone pretrains on FineWeb," and that the main ways to improve it were extra content filters and removing outdated facts. Both parts turned out to be mostly wrong.
+
+## The dataset choice is a major lever, and nanochat shows it
+
+FineWeb is one of several open pretraining corpora, alongside FineWeb-Edu, DCLM, Dolma/OLMo, Nemotron-CC and others. Frontier labs build their own private pipelines. Which one you pick matters a lot, as nanochat's own history shows ([`dev/LOG.md`][log-fineweb], [`dev/LEADERBOARD.md`][leaderboard-run4]):
+
+| Dataset tried | Result in nanochat |
+|---|---|
+| FineWeb-Edu | The baseline for months |
+| Plain FineWeb | **"Significantly, shockingly worse."** CORE dropped from 0.260 to 0.224 at depth 26 ([log][log-fineweb]) |
+| FinePDFs + DCLM + FineWeb-Edu mix | Slightly worse: 0.260 → 0.255 at d26 ([log][log-mix]) |
+| OLMo 3 mix (Dolma 3) | Worse: 15.5 → 13.8 at d16 ([log][log-olmo]) |
+| **NVIDIA ClimbMix** | Time to GPT-2 level fell from **2.76 to 2.02 hours**: same code and model, about 27% less compute ([leaderboard][readme-leaderboard]) |
+
+The dataset I downloaded in Step 1 is itself one of these optimizations. Both big gains (FineWeb → FineWeb-Edu, then → ClimbMix) came from **quality filtering** and **choosing a better mix of sources**, not from changes to the model.
+
+## What I got wrong
+
+**Content filters: quality filtering is what matters.** Safety and toxicity filtering, plus removing personal data, is standard but doesn't make the model much smarter. The big gain is **model-based quality scoring**:
+
+- **FineWeb-Edu:** an LLM rated a sample of pages for educational value, a small classifier learned those ratings, and the classifier then scored all of FineWeb, keeping only the top-rated pages.
+- **DCLM:** trained a fast classifier to tell web pages apart from high-quality instruction and Q&A text, then kept the pages that look most like the high-quality side.
+
+The plain FineWeb vs. FineWeb-Edu gap in the table above is almost entirely this one step.
+
+**Removing outdated facts: mostly not a lever.** There's no reliable way to find "outdated" facts at web scale. Old text still teaches language, reasoning and history ("the president *was* X in 2015" isn't wrong). Freshness is handled better elsewhere: by including more recent crawls, and by giving the model retrieval or tools when it's used. Some recent work adds each document's date or URL as metadata during training, so the model learns that facts depend on time instead of having them removed. That's a more workable way to approach the original idea.
+
+## The broader set of levers
+
+| Category | What it is | Why it matters |
+|---|---|---|
+| **Quality filtering** | Heuristic rules, plus model-based scoring (FineWeb-Edu, DCLM) | The largest single gain for web data |
+| **Deduplication** | Remove exact copies and near-copies (MinHash), sometimes repeated paragraphs within a document | Repeated text wastes compute and encourages memorizing. How aggressively to dedupe is itself a choice that needs testing. |
+| **Mixture weighting** | Choose the proportions of web, code, math, papers, books and other languages | **ClimbMix comes from this.** NVIDIA's CLIMB groups documents into topic clusters, then searches for the best weight per cluster using small proxy models. |
+| **Rewriting / synthetic data** | Have an LLM rewrite noisy web pages into clean text (e.g. Q&A or textbook style), or generate textbook-like data from scratch | Gets more learning out of each token. Used in Nemotron-CC; examples include "Rephrasing the Web" (WRAP) and Microsoft's Phi models ("Textbooks Are All You Need"). |
+| **Ordering / annealing** | Save the best data (math, code, curated text) for the end of training, while the learning rate drops | Large benchmark gains for little cost. This lines up with the warmdown phase in nanochat's LR schedule ([step 3](03-base-train.md)). |
+| **Decontamination** | Remove benchmark test questions from the training data | Doesn't improve the model, but without it your eval numbers can't be trusted |
+| **Repetition** | Repeat high-quality data over several epochs instead of adding lower-quality data | Repeating good data up to about 4 times is roughly as good as fresh data (Muennighoff et al., 2023, "Scaling Data-Constrained Language Models") |
+| **Text extraction** | How HTML is turned into text: keeping math, code and tables intact, removing menus and footers | Easy to overlook, but DCLM found the extraction tool alone changed results noticeably |
+| **Tokenizer fit** | Train the tokenizer on the same mix the model trains on | It's why nanochat makes you retrain the tokenizer after switching to ClimbMix |
+| **Safety / PII** | Toxicity filtering, removing personal data | Necessary, but not a capability lever |
+
+## A caveat about "response quality"
+
+How well a chat model *responds* (following instructions, tone, format, refusing appropriately) comes mostly from **post-training**: SFT (Step 6) plus RL. Pretraining data sets the **ceiling**: what the model knows and how well it can reason. The tutorial's scaling table shows the split: the depth-6 base model knows Paris is the capital of France, and SFT is what turns it into an assistant that states it.
+
+**In short:** filter for quality, dedupe, mix sources well, rewrite where it helps, put the best data at the end, and decontaminate. Removing outdated facts isn't one of the big levers.
+
+---
+
 # How this text becomes training examples
 
 A model can't read a string. Chapter 2 of Sebastian Raschka's *Build a Large Language Model (From Scratch)* ("Working with text data") walks through every step from raw text to the tensors a model trains on. The book builds each step by hand on one short story. nanochat does the same steps at web scale, so I followed the chapter section by section and found the matching code in nanochat.
@@ -283,3 +335,8 @@ Pretraining only ever teaches next-token prediction on text like this. Nothing i
 [rope-doc]: https://github.com/shreyas-bharadwaj/nanochat/blob/92d63d4e8bb4df75c3b71618f31ddde2378b2bcd/nanochat/gpt.py#L4
 [rope]: https://github.com/shreyas-bharadwaj/nanochat/blob/92d63d4e8bb4df75c3b71618f31ddde2378b2bcd/nanochat/gpt.py#L57
 [rope-call]: https://github.com/shreyas-bharadwaj/nanochat/blob/92d63d4e8bb4df75c3b71618f31ddde2378b2bcd/nanochat/gpt.py#L101
+[log-fineweb]: https://github.com/shreyas-bharadwaj/nanochat/blob/92d63d4e8bb4df75c3b71618f31ddde2378b2bcd/dev/LOG.md#L181-L187
+[log-mix]: https://github.com/shreyas-bharadwaj/nanochat/blob/92d63d4e8bb4df75c3b71618f31ddde2378b2bcd/dev/LOG.md#L191-L198
+[log-olmo]: https://github.com/shreyas-bharadwaj/nanochat/blob/92d63d4e8bb4df75c3b71618f31ddde2378b2bcd/dev/LOG.md#L705-L709
+[leaderboard-run4]: https://github.com/shreyas-bharadwaj/nanochat/blob/92d63d4e8bb4df75c3b71618f31ddde2378b2bcd/dev/LEADERBOARD.md#L151-L153
+[readme-leaderboard]: https://github.com/shreyas-bharadwaj/nanochat/blob/92d63d4e8bb4df75c3b71618f31ddde2378b2bcd/README.md#L14-L20
